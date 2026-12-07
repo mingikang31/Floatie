@@ -1,0 +1,13 @@
+# SwiftPM / Xcode build output
+.build/
+build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+
+# macOS
+.DS_Store
+
+# Local Claude Code settings (may contain machine-specific permissions)
+.claude/settings.local.json
