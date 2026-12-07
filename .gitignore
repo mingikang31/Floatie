@@ -11,3 +11,7 @@ xcuserdata/
 
 # Local Claude Code settings (may contain machine-specific permissions)
 .claude/settings.local.json
+
+# Local archive of Claude Code session transcripts. They may contain personal info
+# (account email, local paths), so they are never committed.
+/claude-sessions/

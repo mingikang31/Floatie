@@ -162,6 +162,7 @@ Status: **all five spec phases are implemented**. The app is in daily use from `
 
 ### Changelog
 
+- **2026-12-06**: `.gitignore` now excludes `claude-sessions/`, a local archive of Claude Code session transcripts that is never committed.
 - **2026-12-06**: added the MIT license section to the README.
 - **2026-12-06**: renamed the project to **Floatie** (app, Swift target and folder, bundle ID `io.github.mingikang31.floatie`, data folder, docs) and published it to GitHub.
 - **2026-12-06**
