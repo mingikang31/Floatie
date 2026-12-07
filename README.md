@@ -162,6 +162,7 @@ Status: **all five spec phases are implemented**. The app is in daily use from `
 
 ### Changelog
 
+- **2026-12-06**: added the MIT license section to the README.
 - **2026-12-06**: renamed the project to **Floatie** (app, Swift target and folder, bundle ID `io.github.mingikang31.floatie`, data folder, docs) and published it to GitHub.
 - **2026-12-06**
   - Added `scripts/install.sh`, which builds and installs the app into `/Applications`.
@@ -173,3 +174,9 @@ Status: **all five spec phases are implemented**. The app is in daily use from `
   - Documented the Google sign-in limitation.
   - Initial git commit.
 - **2026-12-06**: initial build of Phases 1–5. Each phase went through implementer and reviewer passes, including final audit fixes: AZERTY shortcuts, release build, safe tab suspension, prompt double-send, and popup handling.
+
+## License
+
+Floatie is released under the [MIT License](LICENSE). Copyright (c) 2026 Mingi Kang.
+
+You're free to use, copy, modify, merge, publish, distribute, sublicense and sell copies of the software, provided the copyright notice and permission notice are included in all copies or substantial portions. The software is provided "as is", without warranty of any kind. See [`LICENSE`](LICENSE) for the full text.
