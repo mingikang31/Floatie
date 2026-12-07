@@ -36,24 +36,24 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
     var panelLevelProvider: (@MainActor () -> NSWindow.Level)?
     /// The overlay panel; popups become its child windows so they hide / show with it and stay above it.
     var parentWindowProvider: (@MainActor () -> NSWindow?)?
-    /// Called when a page reports an unhandled Escape key (the "aetherEsc" script message). Must be idempotent.
+    /// Called when a page reports an unhandled Escape key (the "floatieEsc" script message). Must be idempotent.
     var onEscape: (@MainActor () -> Void)?
 
-    static let escapeMessageName = "aetherEsc"
+    static let escapeMessageName = "floatieEsc"
     /// Internal-only scripts / handlers live in this named world, so page JavaScript (which runs in `.page`)
     /// can neither see nor post to them. The prompt injector deliberately stays in `.page`.
-    static let internalWorld = WKContentWorld.world(name: "AetherOverlay")
+    static let internalWorld = WKContentWorld.world(name: "Floatie")
     /// Bubble-phase listener: only fires when no page handler called preventDefault, so Esc still closes page
     /// menus / dialogs / stop-generation first. Plain Esc only (no modifiers, not during IME composition).
     private static let escapeScript = WKUserScript(
         source: """
         (function () {
-          if (window.__aetherEscInstalled) return;
-          window.__aetherEscInstalled = true;
+          if (window.__floatieEscInstalled) return;
+          window.__floatieEscInstalled = true;
           window.addEventListener('keydown', function (e) {
             if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing &&
                 !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-              try { window.webkit.messageHandlers.aetherEsc.postMessage(1); } catch (_) {}
+              try { window.webkit.messageHandlers.floatieEsc.postMessage(1); } catch (_) {}
             }
           }, false);
         })();
@@ -548,7 +548,7 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         let name = downloadDestinations.removeValue(forKey: ObjectIdentifier(download))?.lastPathComponent
-        NSLog("AetherOverlay: download failed: \(error)")
+        NSLog("Floatie: download failed: \(error)")
         if (error as NSError).code == NSURLErrorCancelled { return }
         showBanner(TransientBanner(message: "Download failed" + (name.map { " (\($0))" } ?? "") + ": \(error.localizedDescription)", fileURL: nil, isError: true))
     }

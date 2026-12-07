@@ -8,7 +8,7 @@ import AppKit
 /// Settings entry point goes through `SettingsWindowController` instead, and the main menu (needed for
 /// ⌘X/⌘C/⌘V/⌘Z in the Settings text fields and for the app menu when the Dock icon is shown) is built here.
 @main
-enum AetherOverlayMain {
+enum FloatieMain {
     /// NSApplication.delegate is weak; keep the delegate alive for the app's lifetime.
     @MainActor private static var delegate: AppDelegate?
 
@@ -28,7 +28,7 @@ enum AetherOverlayMain {
 enum MainMenu {
     static func make(target: AppDelegate) -> NSMenu {
         let main = NSMenu()
-        let appName = "AetherOverlay"
+        let appName = AppInfo.name
 
         // App menu
         let appItem = NSMenuItem()

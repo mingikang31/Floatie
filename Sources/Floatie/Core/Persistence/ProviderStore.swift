@@ -30,7 +30,7 @@ final class ProviderStore: ObservableObject {
         isFallbackAfterReadError = result.unreadable
         if result.backupFailed {
             saveBlocked = true
-            NSLog("AetherOverlay: providers.json is unreadable and could not be backed up; saving is disabled this session")
+            NSLog("Floatie: providers.json is unreadable and could not be backed up; saving is disabled this session")
         }
         if let payload = result.payload {
             providers = payload.providers
@@ -52,7 +52,7 @@ final class ProviderStore: ObservableObject {
             let data = try Data(contentsOf: url)
             return (try JSONDecoder().decode(Payload.self, from: data), false, false)
         } catch {
-            NSLog("AetherOverlay: failed to read providers.json (\(error)); backing it up and using presets")
+            NSLog("Floatie: failed to read providers.json (\(error)); backing it up and using presets")
             return (nil, !backUp(url), true)
         }
     }
@@ -69,10 +69,10 @@ final class ProviderStore: ObservableObject {
         }
         do {
             try fm.moveItem(at: url, to: dest)
-            NSLog("AetherOverlay: moved bad providers file to \(dest.path)")
+            NSLog("Floatie: moved bad providers file to \(dest.path)")
             return true
         } catch {
-            NSLog("AetherOverlay: could not back up providers file: \(error)")
+            NSLog("Floatie: could not back up providers file: \(error)")
             return false
         }
     }
@@ -124,7 +124,7 @@ final class ProviderStore: ObservableObject {
 
     func save() {
         guard !saveBlocked else {
-            NSLog("AetherOverlay: save skipped (unreadable providers.json could not be backed up)")
+            NSLog("Floatie: save skipped (unreadable providers.json could not be backed up)")
             return
         }
         let payload = Payload(providers: providers, selectedID: selectedID)
@@ -134,13 +134,13 @@ final class ProviderStore: ObservableObject {
             enc.outputFormatting = [.prettyPrinted, .sortedKeys]
             try enc.encode(payload).write(to: fileURL, options: .atomic)
         } catch {
-            NSLog("AetherOverlay: failed to save providers: \(error)")
+            NSLog("Floatie: failed to save providers: \(error)")
         }
     }
 
     private static func defaultFileURL() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return base.appendingPathComponent("AetherOverlay", isDirectory: true).appendingPathComponent("providers.json")
+        return base.appendingPathComponent("Floatie", isDirectory: true).appendingPathComponent("providers.json")
     }
 }

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Owns the one and only Settings window. Every entry point (gear, ⌘,, status menu, main menu, relaunch)
-/// shows this window. There is intentionally no SwiftUI `Settings { }` scene (see AetherOverlayApp.swift).
+/// shows this window. There is intentionally no SwiftUI `Settings { }` scene (see FloatieApp.swift).
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
@@ -50,7 +50,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let controller = NSHostingController(rootView: SettingsView())
         let w = NSWindow(contentViewController: controller)
         w.styleMask = [.titled, .closable, .miniaturizable]
-        w.title = "AetherOverlay Settings"
+        w.title = "\(AppInfo.name) Settings"
         w.isReleasedWhenClosed = false
         w.isRestorable = false
         w.collectionBehavior = FloatingOverlayPanel.overlayCollectionBehavior

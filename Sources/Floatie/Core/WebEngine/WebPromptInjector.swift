@@ -164,7 +164,7 @@ enum WebPromptInjector {
                 if let s = value as? String { return .reply(s) }
                 return .failed
             } catch {
-                if attempt == maxAttempts - 1 { NSLog("AetherOverlay: prompt script failed: \(error)") }
+                if attempt == maxAttempts - 1 { NSLog("Floatie: prompt script failed: \(error)") }
                 try? await Task.sleep(for: .milliseconds(400))
             }
         }

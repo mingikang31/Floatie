@@ -32,7 +32,7 @@ enum ScreenCaptureHelper {
             do {
                 try process.run()
             } catch {
-                NSLog("AetherOverlay: could not launch screencapture: \(error)")
+                NSLog("Floatie: could not launch screencapture: \(error)")
                 continuation.resume(returning: false)
             }
         }

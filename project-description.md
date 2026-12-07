@@ -1,4 +1,4 @@
-# Project Specification: Native macOS Floating AI Overlay ("OmniGlass" / "AetherOverlay")
+# Project Specification: Native macOS Floating AI Overlay ("Floatie")
 
 ## 1. Executive Summary & Product Vision
 Build a 100% native macOS utility application in **Swift, SwiftUI, AppKit, and WebKit** that modernizes and expands the concept of `macos-gemini-overlay` into a fast, multi-provider floating AI browser window. 
@@ -18,9 +18,9 @@ Instead of forcing users to switch browser tabs or desktop Spaces to access web-
 Organize the Xcode / Swift Package Manager project into clean, decoupled modules:
 
 ```text
-AetherOverlay/
+Floatie/
 ├── App/
-│   ├── AetherOverlayApp.swift          # App lifecycle, LSUIElement=true, Settings scene
+│   ├── FloatieApp.swift          # App lifecycle, LSUIElement=true, Settings scene
 │   ├── AppDelegate.swift               # Menu bar NSStatusItem, global hotkeys, window lifecycle
 │   └── DependencyContainer.swift       # Shared @Observable stores & service coordinators
 ├── Core/
@@ -146,6 +146,6 @@ Execute this build incrementally, verifying compilation (`xcodebuild` / `swift b
 ---
 
 ## 6. How to Use This Specification
-1. **In Claude Code:** Create a new directory (`mkdir AetherOverlay && cd AetherOverlay`), save this file as `SPEC.md`, run `claude`, and prompt:
+1. **In Claude Code:** Create a new directory (`mkdir Floatie && cd Floatie`), save this file as `SPEC.md`, run `claude`, and prompt:
    > *"Read SPEC.md thoroughly. Initialize the native macOS Swift/SwiftUI/AppKit Xcode project structure and implement Phase 1 first, verifying that the floating NSPanel appears over fullscreen Spaces via Option+Space and persists its frame across toggles."*
 

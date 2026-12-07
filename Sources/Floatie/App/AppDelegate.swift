@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     nonisolated(unsafe) private var relaunchObserver: NSObjectProtocol?
 
     /// Posted by a second instance (relaunch while running) so the running one opens Settings.
-    private static let openSettingsNotification = Notification.Name("com.aetheroverlay.app.openSettings")
+    private static let openSettingsNotification = Notification.Name("\(AppInfo.bundleID).openSettings")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Relaunch while running (e.g. `open -n`): hand over to the running instance and open its Settings.
@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: "AetherOverlay")
+        item.button?.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: AppInfo.name)
         let menu = NSMenu()
         let toggle = NSMenuItem(title: "Toggle Overlay", action: #selector(toggleOverlay), keyEquivalent: "")
         toggle.target = self
@@ -61,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsItem.target = self
         menu.addItem(settingsItem)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit AetherOverlay", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Quit \(AppInfo.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         item.menu = menu
         item.isVisible = settings.showMenuBarIcon
         statusItem = item

@@ -1,4 +1,6 @@
-# AetherOverlay
+<p align="center"><img src="Resources/AppIcon-1024.png" width="128" alt="App icon"></p>
+
+# Floatie
 
 ## What it is
 
@@ -9,12 +11,33 @@ A floating macOS overlay that keeps your AI chat sites (Gemini, Claude, ChatGPT,
 - macOS 14 or later
 - Xcode with Swift 6 (Swift Package Manager)
 
-## Build & run
+## Install
+
+```sh
+scripts/install.sh              # release build → /Applications/Floatie.app, then launches it
+scripts/install.sh --no-open    # install without launching
+DEST_DIR=~/Applications scripts/install.sh   # install somewhere else
+```
+
+The installer quits any running copy (from `/Applications` or `build/`), replaces the bundle and refreshes Launch Services so the icon updates. Settings, providers, logins and hotkeys are kept: they are stored per bundle identifier, not inside the app bundle. Turn on Launch at Login from the installed copy (Settings → General), since it registers the app at its current location.
+
+## Build & run (development)
 
 ```sh
 scripts/bundle.sh                 # release build (default), ad-hoc signed app bundle in build/
 CONFIG=debug scripts/bundle.sh    # debug build
-open build/AetherOverlay.app
+SIGN_IDENTITY="Apple Development: …" scripts/bundle.sh   # sign with a real identity instead of ad hoc
+open build/Floatie.app
+```
+
+Only one copy runs at a time: launching a second copy opens the running one's Settings and exits, so quit the old copy first when switching between `build/` and `/Applications`.
+
+## App icon
+
+The icon is drawn in code by `scripts/make-icon.swift` (no text, so it survives a rename). Regenerate `Resources/AppIcon.icns` and the preview `Resources/AppIcon-1024.png` with:
+
+```sh
+scripts/make-icon.sh
 ```
 
 ## Default shortcuts
@@ -39,7 +62,7 @@ open build/AetherOverlay.app
 
 In Settings → Providers, the eye button (or right-click → Hide / Show) hides a provider you don't use. A hidden provider disappears from the switcher bar, ⌘1–9 and its global hotkey, and its web view is unloaded, but its logins, data and saved hotkey are kept, so showing it again restores everything. If every provider is hidden, the overlay shows a prompt to open Settings.
 
-Global hotkeys fire on key-down, so the overlay reacts as soon as you press the chord. While the app is active, the standard app menu keys also work: ⌘Q quits AetherOverlay and ⌘H hides it.
+Global hotkeys fire on key-down, so the overlay reacts as soon as you press the chord. While the app is active, the standard app menu keys also work: ⌘Q quits Floatie and ⌘H hides it.
 
 ## Permissions
 
@@ -47,6 +70,16 @@ Global hotkeys fire on key-down, so the overlay reacts as soon as you press the 
 - **Screen Recording**: requested the first time you use screen capture.
 
 The app is signed ad hoc, so every rebuild looks like a new app to macOS and these prompts may appear again.
+
+## Renaming the app
+
+The scripts and the in-app strings (menus, Settings window title, status item) read the name from `Resources/Info.plist`, so a rename touches only a few places:
+
+1. `Resources/Info.plist`: `CFBundleName`, `CFBundleDisplayName`, `CFBundleExecutable` and the microphone/camera usage strings.
+2. `Package.swift`: the package, product and target name (must equal `CFBundleExecutable`). Rename `Sources/Floatie/` to match, or keep the folder and set `path:` on the target.
+3. Optional: `CFBundleIdentifier`. Changing it starts the app fresh: settings, hotkeys, Launch at Login, granted permissions and WebKit logins are all stored per bundle identifier.
+4. Optional: the data folder name in `ProviderStore.defaultFileURL()` (`~/Library/Application Support/Floatie/providers.json`). If you change it, move the old folder or your custom providers won't be found.
+5. Update this README and `project-description.md`, then rebuild with `scripts/install.sh`. Delete the old `/Applications/<OldName>.app` by hand.
 
 ## Known limitation: Google sign-in
 
@@ -61,7 +94,7 @@ Gemini only offers Google sign-in, so it is the provider most likely to stay aff
 ## Known deviations from the spec
 
 - `.moveToActiveSpace` is omitted from the panel's collection behavior: combined with `.canJoinAllSpaces` it throws an AppKit exception.
-- The app uses an AppKit entry point (`AetherOverlayMain`) with its own main menu instead of the SwiftUI `App` lifecycle with a `Settings { }` scene. For an `LSUIElement` app SwiftUI opened or restored that scene's window at launch, before the app was set up, which left an empty "Starting…" window. A single custom Settings window controller serves every entry point.
+- The app uses an AppKit entry point (`FloatieMain`) with its own main menu instead of the SwiftUI `App` lifecycle with a `Settings { }` scene. For an `LSUIElement` app SwiftUI opened or restored that scene's window at launch, before the app was set up, which left an empty "Starting…" window. A single custom Settings window controller serves every entry point.
 - SwiftPM is used instead of an `.xcodeproj`.
 - Secondary header controls (reload, zoom, paste, open in browser) live in an overflow menu.
 - Main-frame redirects are unrestricted, so SSO flows work.
@@ -88,9 +121,10 @@ Gemini only offers Google sign-in, so it is the provider most likely to stay aff
 ## Source layout
 
 ```
-Sources/AetherOverlay
+Sources/Floatie
 ├── App
-│   ├── AetherOverlayApp.swift      entry point
+│   ├── FloatieApp.swift      AppKit entry point and main menu
+│   ├── AppInfo.swift               app name / bundle ID from Info.plist
 │   ├── AppDelegate.swift           status item, single-instance handling, reopen
 │   └── DependencyContainer.swift   long-lived objects and command dispatch
 ├── Models
@@ -108,3 +142,34 @@ Sources/AetherOverlay
     ├── AddProviderSheet.swift, ProviderIconView.swift
     └── Settings/                   General, Providers, Shortcuts, Advanced, window controller
 ```
+
+## Progress
+
+Status: **all five spec phases are implemented**. The app is in daily use from `/Applications/Floatie.app`. Clean release builds have 0 warnings under Swift 6.
+
+| Area | Status |
+| --- | --- |
+| Phase 1: floating panel, global hotkey, frame persistence | ✅ Done |
+| Phase 2: multi-provider web engine, isolated profiles, link routing | ✅ Done |
+| Phase 3: switcher bar, shortcuts, uploads, mic/camera, drag-and-drop | ✅ Done |
+| Phase 4: quick prompt injection, screen capture, auto-focus | ✅ Done |
+| Phase 5: four-tab Settings, provider manager, shortcut recorders | ✅ Done |
+| Hide / show providers | ✅ Done |
+| App icon, `/Applications` installer | ✅ Done |
+| Google sign-in inside the overlay | ⚠️ Blocked by Google's embedded-browser policy (see above) |
+| Rename to Floatie | ✅ Done |
+| Public GitHub repo | ✅ [mingikang31/Floatie](https://github.com/mingikang31/Floatie) |
+
+### Changelog
+
+- **2026-12-06**: renamed the project to **Floatie** (app, Swift target and folder, bundle ID `io.github.mingikang31.floatie`, data folder, docs) and published it to GitHub.
+- **2026-12-06**
+  - Added `scripts/install.sh`, which builds and installs the app into `/Applications`.
+  - Added an app icon, generated by `scripts/make-icon.sh`.
+  - Scripts and in-app strings now read the app name from `Info.plist`, which makes a rename easier.
+  - Added hide/show for providers.
+  - Fixed the empty "Starting…" Settings window at launch by moving to an AppKit entry point with its own main menu.
+  - Global hotkeys now fire on key-down, and show/hide animations are off, to reduce latency.
+  - Documented the Google sign-in limitation.
+  - Initial git commit.
+- **2026-12-06**: initial build of Phases 1–5. Each phase went through implementer and reviewer passes, including final audit fixes: AZERTY shortcuts, release build, safe tab suspension, prompt double-send, and popup handling.
