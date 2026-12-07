@@ -60,9 +60,21 @@ scripts/make-icon.sh
 
 ## Hiding providers
 
-In Settings → Providers, the eye button (or right-click → Hide / Show) hides a provider you don't use. A hidden provider disappears from the switcher bar, ⌘1–9 and its global hotkey, and its web view is unloaded, but its logins, data and saved hotkey are kept, so showing it again restores everything. If every provider is hidden, the overlay shows a prompt to open Settings.
+In Settings → Providers, the eye button (or right-click → Hide / Show) hides a provider you don't use. A hidden provider disappears from the switcher bar, ⌘1–9 and its global hotkey, and its web view is unloaded, but its logins, data and saved hotkey are kept, so showing it again restores everything (and, while Floatie keeps running, reopens the page it was on). If every provider is hidden, the overlay shows a prompt to open Settings.
 
 Global hotkeys fire on key-down, so the overlay reacts as soon as you press the chord. While the app is active, the standard app menu keys also work: ⌘Q quits Floatie and ⌘H hides it.
+
+## Memory use
+
+Each provider page runs in its own WebKit process, and a loaded chat site typically uses several hundred MB, about the same as a Safari tab. Floatie only loads a provider when you first switch to it, and limits how many stay loaded:
+
+- **Keep providers loaded** (Settings → Advanced, default **Up to 2**): over the limit, the least recently used background provider is unloaded. Choose *Only the active one* for the smallest footprint or *No limit* for instant switching between every provider.
+- **Low memory**: when macOS reports memory pressure, every background provider is unloaded, whatever the limit.
+- **Suspend inactive providers after** 15 or 30 minutes of inactivity (off by default).
+
+An unloaded provider keeps its login and, when you select it again, reopens the page you were on (for example the same conversation). The scroll position and any unsent text in the page's chat box are lost. The active provider is never unloaded. Neither is a background one that is still loading, using the microphone or camera, or has a sign-in popup open, nor (except under critical memory pressure) one you used in the last 90 seconds, since a reply may still be coming in. Those are retried every minute, so after a quick run of switches the limit can be exceeded for a minute or two. Sign-in pages are never reopened, and restored pages are remembered only while Floatie runs: after a relaunch each provider opens at its start URL.
+
+In Activity Monitor the processes show up as "Floatie Web Content", plus one "Networking" and one "GPU" process shared by all providers.
 
 ## Permissions
 
@@ -111,12 +123,14 @@ Gemini only offers Google sign-in, so it is the provider most likely to stay aff
 8. Rebound ⌘N/⌘P are not intercepted system-wide.
 9. Providers tab: reorder (⌘1–9 follow), custom localhost, duplicate account with two simultaneous logins, delete.
 10. Clear Cookies (isolated and shared) and Clear All Data.
-11. Suspension doesn't kill a mid-generation tab.
+11. Suspension and the loaded-page limit don't unload a tab that is loading, using the mic or camera, or has a sign-in popup open.
 12. Dock/menu bar toggles plus the reopen path, and the Launch at Login message on an ad-hoc build.
 13. Download banner, long non-ASCII filenames, duplicate names.
 14. Opacity, appearance and Float Above Fullscreen live.
 15. Esc cascade: page menus first; prompt bar clear → page → dismiss.
 16. Hide a provider in Settings → Providers: it leaves the switcher bar, ⌘N badges and keys renumber, its direct-summon hotkey stops working (and returns when shown again, still logged in). Hiding the active provider switches to the first visible one. Hiding all shows the empty state with a working "Open Settings" button. Relaunch keeps the hidden state.
+17. Keep providers loaded = Up to 2: open a conversation in provider A, then switch to B and C. About 90–150 s later, Activity Monitor shows two "Floatie Web Content" processes with pages (plus possibly a small one hosting a site's shared worker, which goes away with its page). Switching back to A reopens the same conversation, still signed in. *Only the active one* leaves one page; *No limit* keeps all. A reply still streaming in A when you switch away finishes before A is unloaded (if it takes under 90 s).
+18. An unloaded provider reopens at its start URL after Reset Default URL, Clear Cookies, Clear All Data, or a cookie-store change in Edit, never at its old page, and never at a sign-in page (e.g. auth.openai.com).
 
 ## Source layout
 
@@ -155,6 +169,7 @@ Status: **all five spec phases are implemented**. The app is in daily use from `
 | Phase 4: quick prompt injection, screen capture, auto-focus | ✅ Done |
 | Phase 5: four-tab Settings, provider manager, shortcut recorders | ✅ Done |
 | Hide / show providers | ✅ Done |
+| Memory: loaded-page limit, reopen last page, unload on low memory | ✅ Done |
 | App icon, `/Applications` installer | ✅ Done |
 | Google sign-in inside the overlay | ⚠️ Blocked by Google's embedded-browser policy (see above) |
 | Rename to Floatie | ✅ Done |
@@ -162,6 +177,11 @@ Status: **all five spec phases are implemented**. The app is in daily use from `
 
 ### Changelog
 
+- **2026-12-06**: lower memory use. Measured on a 16 GB Mac, four loaded providers took about 1.8 GB, almost all of it in the chat sites' WebKit processes (400–650 MB each). Every provider used to stay loaded once opened.
+  - New **Keep providers loaded** setting (Settings → Advanced, default Up to 2) unloads the least recently used background providers.
+  - Background providers are unloaded when macOS reports memory pressure.
+  - An unloaded provider (limit, low memory, idle suspension or hiding) reopens the page it was on instead of its start URL.
+  - New README section "Memory use".
 - **2026-12-06**: `.gitignore` now excludes `claude-sessions/`, a local archive of Claude Code session transcripts that is never committed.
 - **2026-12-06**: added the MIT license section to the README.
 - **2026-12-06**: renamed the project to **Floatie** (app, Swift target and folder, bundle ID `io.github.mingikang31.floatie`, data folder, docs) and published it to GitHub.

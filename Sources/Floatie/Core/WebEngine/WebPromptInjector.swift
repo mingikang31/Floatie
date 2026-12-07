@@ -122,9 +122,6 @@ enum WebPromptInjector {
 
     // MARK: Sign-in / host gate
 
-    private static let authHosts = ["auth.openai.com", "auth0.openai.com"]
-    private static let authPathPrefixes = ["/login", "/auth", "/signin", "/sign-in", "/log-in"]
-
     /// Returns a user-facing message when the web view is not on a signed-in page of the provider (wrong host,
     /// a known auth host / path, or an identity provider). Nothing is injected or focused in that case.
     static func authBlockMessage(for webView: WKWebView, provider: AIProvider?) -> String? {
@@ -132,10 +129,7 @@ enum WebPromptInjector {
         let message = "Sign in to \(provider.name) first"
         guard let url = webView.url, let host = url.host else { return message }
         guard HostPolicy.host(host, inAny: HostPolicy.allowedHosts(for: provider)) else { return message }
-        if HostPolicy.host(host, inAny: authHosts) || HostPolicy.isIdP(url) { return message }
-        let path = url.path.lowercased()
-        if authPathPrefixes.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) { return message }
-        return nil
+        return HostPolicy.isSignInPage(url) ? message : nil
     }
 
     // MARK: Plumbing

@@ -86,6 +86,26 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
     /// Idle minutes after which inactive provider web views are unloaded. 0 = never.
     var suspendAfterMinutes = 0
 
+    /// Most provider web views kept loaded at once, the active one included. 0 = no limit. Background views
+    /// beyond it are unloaded, least recently selected first (see `enforceLoadedLimit`).
+    var maxLoadedProviders = 0 {
+        didSet { if maxLoadedProviders != oldValue { scheduleLoadedLimitCheck() } }
+    }
+
+    /// The page an unloaded provider was on, so selecting it again reopens that page (e.g. the conversation)
+    /// instead of the start URL. In memory only. Tied to the data store the page was loaded with
+    /// (`storeID`: the isolated profile, nil = shared default store), so it is never reopened on a different
+    /// cookie store, where it would only bounce to a sign-in page.
+    private struct RestorePoint {
+        let url: URL
+        let storeID: UUID?
+    }
+    private var restorePoints: [UUID: RestorePoint] = [:]
+    /// Provider IDs, most recently selected first: decides which background view the limit unloads first.
+    private var recentlySelected: [UUID] = []
+    private var loadedLimitCheckPending = false
+    private var memoryPressureSource: DispatchSourceMemoryPressure?
+
     private var webViews: [UUID: WKWebView] = [:]
     private var lastActive: [UUID: Date] = [:]
     private var cancellables: Set<AnyCancellable> = []
@@ -111,7 +131,10 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
         super.init()
         self.customUserAgent = customUserAgent   // before the first web view exists, so its first request uses it
         activeProviderID = store.selectedProvider?.id
-        if let id = activeProviderID { _ = webView(for: id) }
+        if let id = activeProviderID {
+            recentlySelected = [id]
+            _ = webView(for: id)
+        }
         observeActive()
         // Keep web views in step with the provider list (removal, URL / isolation edits, reorder).
         store.$providers.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
@@ -120,10 +143,20 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
         suspendTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.suspendIdleWebViews() }
         }
+        // macOS memory pressure (warning or critical): drop background pages before the system has to swap.
+        let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        pressure.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.handleMemoryPressure(critical: self.memoryPressureSource?.data.contains(.critical) == true)
+            }
+        }
+        pressure.resume()
+        memoryPressureSource = pressure
     }
-    // No deinit invalidating `suspendTimer`: a nonisolated deinit cannot touch this @MainActor property in
-    // Swift 6, and `isolated deinit` needs macOS 15.4+. The manager lives for the whole app run, and the timer
-    // only holds `self` weakly.
+    // No deinit invalidating `suspendTimer` / cancelling `memoryPressureSource`: a nonisolated deinit cannot
+    // touch these @MainActor properties in Swift 6, and `isolated deinit` needs macOS 15.4+. The manager lives
+    // for the whole app run, and both handlers only hold `self` weakly.
 
     var activeWebView: WKWebView? {
         activeProviderID.flatMap { webViews[$0] }
@@ -206,8 +239,15 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
         lastActive[id] = now
         activeProviderID = id
         store.selectedID = id
+        noteSelected(id)
         _ = webView(for: id)
         observeActive()
+        scheduleLoadedLimitCheck()
+    }
+
+    private func noteSelected(_ id: UUID) {
+        recentlySelected.removeAll { $0 == id }
+        recentlySelected.insert(id, at: 0)
     }
 
     /// Returns the cached web view for a provider, creating (and loading) it on first use.
@@ -235,8 +275,21 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
                 MainActor.assumeIsolated { self?.lastActive[id] = Date() }
             }
         ]
-        wv.load(URLRequest(url: provider.startURL))
+        wv.load(URLRequest(url: takeRestoreURL(for: provider) ?? provider.startURL))
         return wv
+    }
+
+    /// The page to reopen for a provider that was unloaded, if it still fits the provider's current settings:
+    /// same data store, and an http(s) page on one of its hosts that is not a sign-in page (a stale one-time
+    /// auth URL would only error). Consumed: a restore point is used at most once.
+    private func takeRestoreURL(for provider: AIProvider) -> URL? {
+        guard let point = restorePoints.removeValue(forKey: provider.id) else { return nil }
+        let storeID: UUID? = provider.isolatedProfile ? provider.profileID : nil
+        guard point.storeID == storeID,
+              let scheme = point.url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              HostPolicy.isAllowed(point.url, for: provider),
+              !HostPolicy.isSignInPage(point.url) else { return nil }
+        return point.url
     }
 
     private func makeWebView(configuration: WKWebViewConfiguration, provider: AIProvider) -> WKWebView {
@@ -608,8 +661,9 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
                 continue
             }
             if new.isHidden {
-                // Frees memory and closes its popups; cookies / data stay in the (untouched) data store.
-                evictWebView(id)
+                // Frees memory and closes its popups; cookies / data stay in the (untouched) data store, and
+                // showing it again reopens the page it was on.
+                unloadWebView(id)
                 continue
             }
             let key = ObjectIdentifier(wv)
@@ -625,6 +679,10 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
         for (key, p) in providerForWebView where popupViews.contains(key) {
             if let new = providers.first(where: { $0.id == p.id }) { providerForWebView[key] = new }
         }
+        // Forget restore points / selection history of providers that no longer exist.
+        let ids = Set(providers.map(\.id))
+        restorePoints = restorePoints.filter { ids.contains($0.key) }
+        recentlySelected.removeAll { !ids.contains($0) }
         let visible = providers.filter { !$0.isHidden }
         if let active = activeProviderID, !visible.contains(where: { $0.id == active }) {
             activeProviderID = store.selectedProvider?.id
@@ -635,18 +693,22 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
         }
         if let active = activeProviderID {
             if store.selectedID != active { store.selectedID = active }
+            if replaced { noteSelected(active) }
             if webViews[active] == nil { _ = webView(for: active); replaced = true }
         }
         if replaced {
             observeActive()
             webViewRevision += 1
+            scheduleLoadedLimitCheck()
         }
     }
 
     // MARK: - Teardown / suspension
 
-    /// Fully drops the cached web view for a provider, and any popup opened from it.
+    /// Fully drops the cached web view for a provider, and any popup opened from it. Also forgets its restore
+    /// point: use `unloadWebView` to free memory while keeping the page to come back to.
     func evictWebView(_ id: UUID) {
+        restorePoints[id] = nil
         closePopups { $0.id == id }
         guard let wv = webViews.removeValue(forKey: id) else { return }
         if id == activeProviderID { navObservers.removeAll() }
@@ -668,22 +730,89 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
         }
     }
 
-    /// Unloads inactive provider web views idle for longer than `suspendAfterMinutes`. Never the active one,
-    /// and never one with an open popup (an OAuth flow may be in progress).
+    /// Unloads a provider's web view (and its popups) to free memory, remembering the page it was on so that
+    /// selecting the provider again reopens it. Cookies and site data are untouched.
+    private func unloadWebView(_ id: UUID) {
+        guard let wv = webViews[id] else { return }
+        let url = wv.url
+        let storeID = wv.configuration.websiteDataStore.identifier   // nil = shared default store
+        evictWebView(id)
+        if let url { restorePoints[id] = RestorePoint(url: url, storeID: storeID) }
+    }
+
+    /// How long a provider stays loaded after it was last used (selected, left, or its page changed title / URL),
+    /// as far as the loaded-page limit and memory-pressure warnings are concerned. A reply may still be streaming
+    /// in after the user switched away, and fetch / SSE streams don't set `isLoading`. Critical memory pressure
+    /// ignores it.
+    private static let recentUseGrace: TimeInterval = 90
+
+    /// A background view that must not be unloaded right now: loading, using the camera or microphone, owning
+    /// an open popup (an OAuth flow may be in progress), or, when `grace` > 0, used within the last `grace`
+    /// seconds. The idle-suspension timer passes no grace: it has its own (longer) idle threshold.
+    private func isBusy(_ id: UUID, _ wv: WKWebView, grace: TimeInterval = 0) -> Bool {
+        if wv.isLoading || wv.cameraCaptureState != .none || wv.microphoneCaptureState != .none { return true }
+        if grace > 0, let last = lastActive[id], Date().timeIntervalSince(last) < grace { return true }
+        return popupViews.contains { providerForWebView[$0]?.id == id }
+    }
+
+    /// Loaded background (non-active) providers, least recently selected first; never-selected ones first.
+    private func backgroundIDsOldestFirst() -> [UUID] {
+        func recency(_ id: UUID) -> Int { recentlySelected.firstIndex(of: id) ?? Int.max }
+        return webViews.keys.filter { $0 != activeProviderID }.sorted { recency($0) > recency($1) }
+    }
+
+    /// Runs `enforceLoadedLimit` on the next main-loop turn (coalesced), so a provider switch has swapped the
+    /// new view in before the previous one may be unloaded.
+    private func scheduleLoadedLimitCheck() {
+        guard !loadedLimitCheckPending else { return }
+        loadedLimitCheckPending = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.loadedLimitCheckPending = false
+                self.enforceLoadedLimit()
+            }
+        }
+    }
+
+    /// Unloads background views beyond `maxLoadedProviders`, least recently selected first. Never the active
+    /// view. Busy or recently used views are skipped and retried by the minute timer, so the limit can be
+    /// exceeded for a minute or two after a quick run of switches.
+    private func enforceLoadedLimit() {
+        guard maxLoadedProviders > 0, webViews.count > maxLoadedProviders else { return }
+        var excess = webViews.count - maxLoadedProviders
+        for id in backgroundIDsOldestFirst() where excess > 0 {
+            guard let wv = webViews[id], !isBusy(id, wv, grace: Self.recentUseGrace) else { continue }
+            unloadWebView(id)
+            excess -= 1
+        }
+    }
+
+    /// macOS reported memory pressure: unload every background view that isn't busy, whatever the limit.
+    /// A warning spares recently used views (a reply may be streaming); critical pressure does not.
+    private func handleMemoryPressure(critical: Bool) {
+        let grace = critical ? 0 : Self.recentUseGrace
+        let idle = backgroundIDsOldestFirst().filter { id in webViews[id].map { !isBusy(id, $0, grace: grace) } ?? false }
+        guard !idle.isEmpty else { return }
+        for id in idle { unloadWebView(id) }
+        NSLog("Floatie: \(critical ? "critical" : "warning") memory pressure, unloaded \(idle.count) background page(s)")
+    }
+
+    /// Minute timer: re-applies the loaded-page limit (views that were busy last time), then unloads inactive
+    /// views idle for longer than `suspendAfterMinutes`. Never the active view, and never a busy one.
     private func suspendIdleWebViews() {
         let now = Date()
         if let active = activeProviderID { lastActive[active] = now }
+        enforceLoadedLimit()
         guard suspendAfterMinutes > 0 else { return }
         let limit = TimeInterval(suspendAfterMinutes * 60)
-        let withPopups = Set(popupViews.compactMap { providerForWebView[$0]?.id })
-        for id in Array(webViews.keys) where id != activeProviderID && !withPopups.contains(id) {
+        for id in Array(webViews.keys) where id != activeProviderID {
             guard let wv = webViews[id] else { continue }
-            // Never unload a view that is mid-load / mid-response, or using the camera or microphone.
-            if wv.isLoading || wv.cameraCaptureState != .none || wv.microphoneCaptureState != .none {
+            if isBusy(id, wv) {
                 lastActive[id] = now
                 continue
             }
-            if now.timeIntervalSince(lastActive[id] ?? now) > limit { evictWebView(id) }
+            if now.timeIntervalSince(lastActive[id] ?? now) > limit { unloadWebView(id) }
         }
     }
 
@@ -692,10 +821,13 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
         if let active = activeProviderID { _ = webView(for: active) }
         observeActive()
         webViewRevision += 1
+        scheduleLoadedLimitCheck()
     }
 
-    /// Navigates the (cached) web view of a provider to its start URL, if it has one loaded.
+    /// Navigates the (cached) web view of a provider to its start URL, if it has one loaded. An unloaded
+    /// provider forgets the page it was on, so it opens at the start URL next time.
     func navigateToStartURL(of id: UUID) {
+        restorePoints[id] = nil
         guard let wv = webViews[id], let p = store.providers.first(where: { $0.id == id }) else { return }
         wv.load(URLRequest(url: p.startURL))
     }
@@ -733,8 +865,11 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
         let records = await ds.dataRecords(ofTypes: types).filter { record in
             hosts.contains { HostPolicy.host($0, matches: record.displayName) }
         }
+        restorePoints[provider.id] = nil   // signed out: reopen at the start URL
         guard !records.isEmpty else { return (true, "Nothing stored for this provider in the shared store.") }
         await ds.removeData(ofTypes: types, for: records)
+        // Again after the await: the view may have been unloaded meanwhile, saving a now signed-out page.
+        restorePoints[provider.id] = nil
         webViews[provider.id]?.reload()
         let names = records.map(\.displayName).sorted().joined(separator: ", ")
         return (true, "Removed shared-store data for: \(names)")
@@ -751,6 +886,8 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
             return p.isolatedProfile && p.profileID == profileID
         }.map(\.key)
         for id in affected { evictWebView(id) }
+        // Unloaded providers on this profile must not reopen their old page on the wiped store.
+        restorePoints = restorePoints.filter { $0.value.storeID != profileID }
         closePopups { $0.isolatedProfile && $0.profileID == profileID }
         for key in Array(popupViews) {
             if let wv = popups[key]?.contentView as? WKWebView,
@@ -801,6 +938,7 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
     func clearAllData() async -> (ok: Bool, message: String) {
         isTearingDownAll = true
         defer { isTearingDownAll = false }
+        restorePoints.removeAll()
         for id in Array(webViews.keys) { evictWebView(id) }
         closePopups { _ in true }
         ProfileDataStoreFactory.shared.dropAll()

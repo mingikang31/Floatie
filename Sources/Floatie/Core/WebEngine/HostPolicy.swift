@@ -80,4 +80,18 @@ enum HostPolicy {
         }
         return false
     }
+
+    /// Dedicated sign-in hosts of built-in providers. They are in the provider's allowed hosts (so login flows
+    /// stay in the view), but a page on them is never a signed-in chat page.
+    private static let authHosts = ["auth.openai.com", "auth0.openai.com"]
+    private static let authPathPrefixes = ["/login", "/auth", "/signin", "/sign-in", "/log-in", "/authorize", "/oauth", "/oauth2"]
+
+    /// True for a sign-in / auth page: a dedicated auth host, an identity provider, or a sign-in path on any
+    /// host. Such a page is never a target for prompt injection, nor a page to reopen after unloading.
+    static func isSignInPage(_ url: URL) -> Bool {
+        guard let h = url.host else { return false }
+        if host(h, inAny: authHosts) || isIdP(url) { return true }
+        let path = url.path.lowercased()
+        return authPathPrefixes.contains { path == $0 || path.hasPrefix($0 + "/") }
+    }
 }

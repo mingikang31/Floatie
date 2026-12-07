@@ -54,6 +54,7 @@ final class DependencyContainer: ObservableObject {
             manager?.customUserAgent = ua.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : ua.trimmingCharacters(in: .whitespacesAndNewlines)
         }.store(in: &cancellables)
         settings.$suspendMinutes.sink { [weak manager] minutes in manager?.suspendAfterMinutes = minutes }.store(in: &cancellables)
+        settings.$maxLoadedProviders.sink { [weak manager] limit in manager?.maxLoadedProviders = limit }.store(in: &cancellables)
         // The settings window sits one level above the panel; keep that true when the panel level changes.
         // @Published emits before the new value lands, so re-read the panel level on the next turn.
         settings.$floatAboveFullscreen.dropFirst().sink { [weak self] _ in

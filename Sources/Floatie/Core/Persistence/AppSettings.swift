@@ -47,10 +47,14 @@ final class AppSettings: ObservableObject {
         static let appearance = "settings.appearance"
         static let userAgent = "advanced.customUserAgent"
         static let suspendMinutes = "advanced.suspendMinutes"
+        static let maxLoadedProviders = "advanced.maxLoadedProviders"
     }
 
     static let minOpacity = 0.85
     static let suspendChoices = [0, 15, 30]
+    /// 0 = no limit. Each loaded chat site costs several hundred MB in its own WebKit process.
+    static let maxLoadedChoices = [1, 2, 3, 0]
+    static let defaultMaxLoadedProviders = 2
 
     private let defaults: UserDefaults
 
@@ -75,6 +79,8 @@ final class AppSettings: ObservableObject {
     @Published var customUserAgent: String { didSet { defaults.set(customUserAgent, forKey: Key.userAgent) } }
     /// 0 = never; otherwise idle minutes before an inactive provider web view is unloaded.
     @Published var suspendMinutes: Int { didSet { defaults.set(suspendMinutes, forKey: Key.suspendMinutes) } }
+    /// Most provider pages kept loaded at once, the active one included; 0 = no limit.
+    @Published var maxLoadedProviders: Int { didSet { defaults.set(maxLoadedProviders, forKey: Key.maxLoadedProviders) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -91,5 +97,7 @@ final class AppSettings: ObservableObject {
         customUserAgent = defaults.string(forKey: Key.userAgent) ?? ""
         let m = defaults.object(forKey: Key.suspendMinutes) as? Int ?? 0
         suspendMinutes = Self.suspendChoices.contains(m) ? m : 0
+        let l = defaults.object(forKey: Key.maxLoadedProviders) as? Int ?? Self.defaultMaxLoadedProviders
+        maxLoadedProviders = Self.maxLoadedChoices.contains(l) ? l : Self.defaultMaxLoadedProviders
     }
 }

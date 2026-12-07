@@ -24,12 +24,18 @@ struct AdvancedSettingsView: View {
                 }
             }
             Section("Memory") {
+                Picker("Keep providers loaded", selection: $settings.maxLoadedProviders) {
+                    Text("Only the active one").tag(1)
+                    Text("Up to 2").tag(2)
+                    Text("Up to 3").tag(3)
+                    Text("No limit").tag(0)
+                }
                 Picker("Suspend inactive providers after", selection: $settings.suspendMinutes) {
                     Text("Never").tag(0)
                     Text("15 minutes").tag(15)
                     Text("30 minutes").tag(30)
                 }
-                Text("Unloads idle background provider tabs to save memory; they reload when selected. The active provider is never suspended.")
+                Text("Each loaded chat site uses several hundred MB. Over the limit, the least recently used background provider is unloaded; background providers are also unloaded when macOS runs low on memory. An unloaded provider keeps its login and reopens the page you were on (scroll position and unsent text are lost). The active provider is never unloaded.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Privacy") {
