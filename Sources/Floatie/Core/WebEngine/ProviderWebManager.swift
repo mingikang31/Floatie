@@ -1,13 +1,20 @@
 import AppKit
 import Combine
 import WebKit
+import os
 
 /// Weak forwarding proxy so the user content controller (which retains its handlers) does not retain the manager.
 @MainActor
 private final class EscapeMessageProxy: NSObject, WKScriptMessageHandler {
     weak var manager: ProviderWebManager?
     init(manager: ProviderWebManager) { self.manager = manager }
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Floatie", category: "web")
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == ChatGPTPerformanceScript.messageName {
+            // Counts only, never page content. Logger, because NSLog output doesn't show up in the system log.
+            Self.log.notice("ChatGPT page: \(String(describing: message.body), privacy: .public)")
+            return
+        }
         manager?.handleEscapeMessage(from: message.webView)
     }
 }
@@ -61,6 +68,10 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
         injectionTime: .atDocumentEnd,
         forMainFrameOnly: true,
         in: internalWorld
+    )
+    /// Added to every provider view; it only acts on chatgpt.com (a custom provider may point there too).
+    private static let chatGPTPerformanceScript = WKUserScript(
+        source: ChatGPTPerformanceScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: internalWorld
     )
     private lazy var escapeProxy = EscapeMessageProxy(manager: self)
 
@@ -264,6 +275,8 @@ final class ProviderWebManager: NSObject, ObservableObject, WKNavigationDelegate
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.userContentController.addUserScript(Self.escapeScript)
         config.userContentController.add(escapeProxy, contentWorld: Self.internalWorld, name: Self.escapeMessageName)
+        config.userContentController.addUserScript(Self.chatGPTPerformanceScript)
+        config.userContentController.add(escapeProxy, contentWorld: Self.internalWorld, name: ChatGPTPerformanceScript.messageName)
         let wv = makeWebView(configuration: config, provider: provider)
         webViews[id] = wv
         lastActive[id] = Date()

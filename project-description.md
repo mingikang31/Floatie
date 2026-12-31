@@ -32,6 +32,7 @@ Floatie/
 │   │   ├── ProviderWebManager.swift     # Lifecycle & caching of WKWebView instances per provider
 │   │   ├── ProfileDataStoreFactory.swift# Isolated WKWebsiteDataStore(forIdentifier:) management
 │   │   ├── WebViewRepresentable.swift   # SwiftUI NSViewRepresentable with file upload & media permissions
+│   │   ├── ChatGPTPerformanceScript.swift # Keeps long ChatGPT conversations responsive
 │   │   └── WebPromptInjector.swift      # JS bridge for Spotlight quick-prompt injection & auto-focus
 │   ├── Shortcuts/
 │   │   └── ShortcutManager.swift        # Global & local hotkeys (sindresorhus/KeyboardShortcuts)
@@ -82,6 +83,7 @@ Floatie/
   * **Microphone & Camera Permissions:** Handle `WKUIDelegate` media capture permission requests so Gemini Live / ChatGPT Voice Mode can access the microphone seamlessly.
   * **External Link Handling:** Intercept `target="_blank"` or external non-provider domain clicks (`decidePolicyFor navigationAction`) to open external citations/links in the user's default system browser (`NSWorkspace.shared.open(url)`) while keeping OAuth login popups inside a clean sheet/popup window.
   * **Keep-Alive vs. Memory Saver:** Option to keep all initialized provider `WKWebView`s warm in memory for instant `0ms` tab switching, or unload inactive tabs after a configurable idle timeout.
+  * **Long ChatGPT Conversations:** On `chatgpt.com` only, inject a user script (`ChatGPTPerformanceScript`) that hides the contents of messages, and of blocks inside long messages, far outside the viewport (`display: none` on their children, measured height and margins preserved) and restores them before they scroll into view, because WebKit otherwise restyles nearly the whole page while typing and recomputes layer overlap on every scroll step. Never hide the end of the conversation, or anything with focus or selected text. Find the conversation by its layout rather than ChatGPT's class names or test IDs, ignore conversations the page keeps hidden, and leave the page working normally if nothing is found.
 
 ### 3.3 Spotlight-Style Quick Prompt Bar (Optional Overlay Mode)
 * **Unified Input Bar:** A toggleable compact input bar at the top or bottom of the overlay (or summonable via a separate "Quick Ask" shortcut) where the user can type a prompt immediately—even while the webpage is still warming up—and press `Return` to inject and submit it directly into the active provider's chat box via lightweight, site-specific DOM injection scripts (`WebPromptInjector`).

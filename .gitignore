@@ -5,6 +5,7 @@ build/
 DerivedData/
 *.xcuserstate
 xcuserdata/
+.vscode/
 
 # macOS
 .DS_Store

@@ -76,6 +76,21 @@ An unloaded provider keeps its login and, when you select it again, reopens the 
 
 In Activity Monitor the processes show up as "Floatie Web Content", plus one "Networking" and one "GPU" process shared by all providers.
 
+## Long ChatGPT conversations
+
+In long conversations, ChatGPT's page makes WebKit recompute styles for nearly the whole page as you type, and recalculate the overlap of every code block, formula and sticky header on each scroll step, which shows up as lag. Floatie adds a small script that acts only on `chatgpt.com`:
+
+- Messages far outside the visible area have their contents hidden while keeping their height, and come back before you scroll to them. In a long message that is partly visible, the far-away blocks (paragraphs, code blocks) are hidden instead. The end of the newest messages always stays, since a reply may be coming in. Each change is checked before it is drawn and undone if anything on screen would move. If parts keep being hidden and shown again, the script turns itself off for that conversation, and conversations under about 3,000 elements are left alone.
+- Load events from ChatGPT's icons, each of which could trigger another restyle, are kept from the page.
+
+Side effect: Select All copies only the messages currently rendered. The script finds the conversation by its layout (the scrolling area holding most of the page), not by ChatGPT's labels. If a redesign breaks that, nothing is hidden and the lag may return. To check, open a long conversation, wait 15 seconds, and run the command below. It logs only counts and tag names, never page content; most elements should be reported as hidden.
+
+```sh
+/usr/bin/log show --last 5m --predicate 'subsystem == "io.github.mingikang31.floatie"'
+```
+
+The code is in `Core/WebEngine/ChatGPTPerformanceScript.swift`.
+
 ## Permissions
 
 - **Microphone / Camera**: requested when a provider page (for example voice input) asks for them.
@@ -131,6 +146,7 @@ Gemini only offers Google sign-in, so it is the provider most likely to stay aff
 16. Hide a provider in Settings → Providers: it leaves the switcher bar, ⌘N badges and keys renumber, its direct-summon hotkey stops working (and returns when shown again, still logged in). Hiding the active provider switches to the first visible one. Hiding all shows the empty state with a working "Open Settings" button. Relaunch keeps the hidden state.
 17. Keep providers loaded = Up to 2: open a conversation in provider A, then switch to B and C. About 90–150 s later, Activity Monitor shows two "Floatie Web Content" processes with pages (plus possibly a small one hosting a site's shared worker, which goes away with its page). Switching back to A reopens the same conversation, still signed in. *Only the active one* leaves one page; *No limit* keeps all. A reply still streaming in A when you switch away finishes before A is unloaded (if it takes under 90 s).
 18. An unloaded provider reopens at its start URL after Reset Default URL, Clear Cookies, Clear All Data, or a cookie-store change in Edit, never at its old page, and never at a sign-in page (e.g. auth.openai.com).
+19. Long ChatGPT conversation: typing is responsive; scrolling up and down shows no blank messages or jumps; a streaming reply and switching conversations work. Select All copies only the messages currently rendered.
 
 ## Source layout
 
@@ -149,6 +165,7 @@ Sources/Floatie
 │   ├── Persistence/                AppSettings, ProviderStore (providers.json)
 │   ├── Shortcuts/                  global hotkeys, per-provider hotkeys
 │   ├── WebEngine/                  ProviderWebManager, prompt injector, host policy,
+│   │                               ChatGPT performance script,
 │   │                               data store factory, web view container
 │   └── Windowing/                  floating panel, panel controller, frame store, key equivalents
 └── UI
@@ -170,6 +187,7 @@ Status: **all five spec phases are implemented**. The app is in daily use from `
 | Phase 5: four-tab Settings, provider manager, shortcut recorders | ✅ Done |
 | Hide / show providers | ✅ Done |
 | Memory: loaded-page limit, reopen last page, unload on low memory | ✅ Done |
+| ChatGPT lag in long conversations | 🧪 Workaround in testing |
 | App icon, `/Applications` installer | ✅ Done |
 | Google sign-in inside the overlay | ⚠️ Blocked by Google's embedded-browser policy (see above) |
 | Rename to Floatie | ✅ Done |
@@ -177,6 +195,11 @@ Status: **all five spec phases are implemented**. The app is in daily use from `
 
 ### Changelog
 
+- **2026-12-30**: work around ChatGPT lag in long conversations. Profiling showed WebKit restyling almost the whole page on input and recalculating layer overlap on every scroll step; a real conversation had over 50,000 elements.
+  - On chatgpt.com only, messages (and blocks inside long messages) far off-screen have their contents hidden, with height and margins kept, and return before you scroll to them. Icon `load` events that forced extra restyles are hidden from the page.
+  - In a simulated conversation with 52,000 elements, a restyle takes about 10 ms instead of 498 ms, and a scroll step under 1 ms instead of 300 ms.
+  - The script checks every change before it is drawn and turns itself off for a conversation if anything keeps moving. An earlier test build made the page flash; this guard is the fix for that.
+  - New README section "Long ChatGPT conversations".
 - **2026-12-06**: lower memory use. Measured on a 16 GB Mac, four loaded providers took about 1.8 GB, almost all of it in the chat sites' WebKit processes (400–650 MB each). Every provider used to stay loaded once opened.
   - New **Keep providers loaded** setting (Settings → Advanced, default Up to 2) unloads the least recently used background providers.
   - Background providers are unloaded when macOS reports memory pressure.
